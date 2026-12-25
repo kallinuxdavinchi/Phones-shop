@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Owner area</title>
+<style>
+body{margin:0;padding:16px;background:#000;color:#fff;font:16px/1.5 system-ui,sans-serif}
+main{max-width:520px;margin:auto}
+form,article{background:#fff;color:#000;border-radius:18px;padding:18px;margin-bottom:16px}
+input,textarea,select,button{box-sizing:border-box;width:100%;padding:12px;margin:5px 0 10px;font:inherit;border:1px solid #999;border-radius:10px}
+button{background:#000;color:#fff;border:1px solid #888;cursor:pointer}
+article{white-space:pre-wrap}
+</style>
+</head>
+<body>
+<main>
+<h1>Owner area</h1>
+<p id="msg" role="status"></p>
+<form id="login">
+<label>Email<input id="email" type="email" required></label>
+<label>Password<input id="pass" type="password" required></label>
+<button>Log in as owner</button>
+</form>
+<div id="area" hidden>
+<form id="phone">
+<h2 id="formTitle">Add a phone</h2>
+<label>Name<input id="name" required></label>
+<label>Brand<input id="brand" required></label>
+<label>Storage<input id="storage" placeholder="128GB"></label>
+<label>Version<select id="version"><option>New</option><option>UK used</option></select></label>
+<label>Price (GH₵)<input id="price" type="number" min="0" required></label>
+<label>Swap value you pay (GH₵)<input id="swap_value" type="number" min="0" required></label>
+<label>Number in stock<input id="stock" type="number" min="0" required></label>
+<label>Description<textarea id="description" rows="3"></textarea></label>
+<label>Photos (up to 4)<input id="photos" type="file" accept="image/*" multiple></label>
+<label>Video<input id="video" type="file" accept="video/*"></label>
+<button id="save">Save phone</button>
+</form>
+<h2>Customer requests</h2><button id="refresh">Refresh</button><div id="requests"></div>
+<h2>Your phones</h2><div id="list"></div>
+<button id="out">Log out</button>
+</div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="database.js"></script>
+<script src="owner.js"></script>
+</body>
+</html>
