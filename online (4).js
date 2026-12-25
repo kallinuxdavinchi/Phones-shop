@@ -1,0 +1,163 @@
+// Connects the shop to Supabase
+if(db){
+  const clean = t => String(t||"").replace(/[<>"]/g,"");
+  db.from("phones").select("*").order("id").then(({data})=>{
+    if(!data || !data.length) return;
+    PHONES.splice(0, PHONES.length, ...data.map(r=>[clean(r.name),clean(r.brand),clean(r.storage),clean(r.version),r.price,r.swap_value,r.stock,r.photos.map(clean),clean(r.video),clean(r.description)]));
+    $("have").length = 1; $("want").length = 0;
+    PHONES.forEach((p,i)=>{ $("have").add(new Option(p[0]+" "+p[2],i)); if(p[6]) $("want").add(new Option(full(p),i)); });
+    shop(); showPage();
+  });
+  const prepare = $("form").onsubmit;
+  $("form").onsubmit = async e => {
+    prepare(e);
+    const link = $("done").querySelector("a");
+    if(!link) return;
+    const message = new URL(link.href).searchParams.get("text");
+    const {error} = await db.from("requests").insert({message, chat: chatId()});
+    if(!error) $("done").replaceChildren("Your request reached the shop. You can also ", link);
+  };
+}
+
+// The owner who is already logged in goes straight into the shop
+if(db){
+  db.auth.getSession().then(({data}) => { if(data.session) enter(true); });
+  const leave = $("logout").onclick;
+  $("logout").onclick = async () => { await db.auth.signOut(); leave(); };
+}
+
+// "Owner login" opens a floating glass pop-up
+const ownerLink = document.querySelector('a[href="owner.html"]');
+if(db && ownerLink){
+  const style = document.createElement("style");
+  style.textContent = `
+  #ownerPop{width:min(360px,calc(100% - 36px));padding:0;color:#fff;border:1px solid #fff7;border-radius:28px;background:linear-gradient(145deg,#ffffff38,#0b1b36b8 40%,#0b1b36d0);backdrop-filter:blur(18px) saturate(180%);-webkit-backdrop-filter:blur(18px) saturate(180%);box-shadow:inset 0 1px 2px #fffc,0 26px 60px #000a}
+  #ownerPop[open]{animation:popIn .3s ease-out, hover 4s ease-in-out .3s infinite}
+  #ownerPop::backdrop{background:#0006}
+  #ownerPop form{margin:0;padding:22px}
+  #ownerPop h2{margin:14px 0 4px;text-align:center}
+  #ownerPop label{color:#fff}
+  #ownerPop input{background:#fff;color:#000;border:0;border-radius:14px}
+  #ownerPop button{width:100%;margin-top:18px;padding:14px;border:0;border-radius:99px;background:#fff;color:#000;font:600 1rem Outfit,sans-serif;cursor:pointer}
+  #ownerPop #ownerBack{width:auto;margin:0;padding:8px 18px;color:#fff;background:#ffffff26;border:1px solid #fff6}
+  #ownerNote{min-height:1.5em;margin:12px 0 0;text-align:center}
+  @keyframes popIn{from{opacity:0;transform:scale(.8) translateY(30px)}}
+  @keyframes hover{50%{transform:translateY(-6px)}}
+  @media(prefers-reduced-motion:reduce){#ownerPop[open]{animation:none}}`;
+  const pop = document.createElement("dialog");
+  pop.id = "ownerPop";
+  pop.innerHTML = `<form>
+    <button type="button" id="ownerBack">‹ Back</button>
+    <h2>Owner login</h2>
+    <label for="ownerEmail">Email</label><input id="ownerEmail" type="email" required autocomplete="email">
+    <label for="ownerPass">Password</label><input id="ownerPass" type="password" required autocomplete="current-password">
+    <button id="ownerGo">Log in</button>
+    <p id="ownerNote" role="status"></p>
+  </form>`;
+  document.head.append(style);
+  document.body.append(pop);
+  ownerLink.onclick = e => { e.preventDefault(); pop.showModal(); };
+  $("ownerBack").onclick = () => pop.close();
+  // a tap outside the box closes it
+  pop.onclick = e => { if(e.target === pop) pop.close(); };
+  pop.onclose = () => { pop.querySelector("form").reset(); $("ownerNote").textContent = ""; };
+  pop.querySelector("form").onsubmit = async e => {
+    e.preventDefault();
+    $("ownerGo").disabled = true; $("ownerNote").textContent = "Checking…";
+    const {data, error} = await db.auth.signInWithPassword({email:$("ownerEmail").value, password:$("ownerPass").value});
+    if(error){ $("ownerNote").textContent = "Wrong email or password, or no connection."; }
+    else {
+      const check = await db.from("admins").select("user_id").eq("user_id", data.user.id);
+      if(check.data?.length){ location.href = "owner.html"; return; }
+      await db.auth.signOut();
+      $("ownerNote").textContent = "This account is not the owner.";
+    }
+    $("ownerGo").disabled = false;
+  };
+}
+
+// A tap outside an open box closes it (the tap does nothing else)
+document.addEventListener("click", e => {
+  const inside = sel => e.target.closest(sel);
+  if(!$("panel").hidden){
+    if(inside("#panel,#gear")) return;
+    $("closePanel").click();
+  } else if(current === "detail" && !inside("#detail,#back,#gear,nav,#logout,#chatBtn,dialog")){
+    location.hash = "home";
+  } else return;
+  e.preventDefault(); e.stopPropagation();
+}, true);
+
+// LOOK: only the owner changes it, and everyone sees the same
+let isOwner = false;
+const DEFAULTS = {...DEFAULT_LOOK};
+async function loadLook(){
+  const {data} = await db.from("site_settings").select("data").eq("id",1).maybeSingle();
+  if(!data) return;
+  Object.assign(look, DEFAULTS, data.data.look); theme = data.data.theme || 0; custom = data.data.custom || null;
+  paint(); applyTheme();
+}
+let saveTimer;
+function publishLook(){
+  if(!isOwner) return;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(async () => {
+    const {error} = await db.from("site_settings").upsert({id:1, data:{look, theme, custom}});
+    if(error) alert("Could not save the look: "+error.message);
+  }, 600);
+}
+async function checkOwner(){
+  const {data:{session}} = await db.auth.getSession();
+  if(!session) return;
+  const {data} = await db.from("admins").select("user_id").eq("user_id", session.user.id);
+  isOwner = !!data?.length;
+  document.documentElement.toggleAttribute("data-owner", isOwner);
+}
+
+// CHAT between the buyer and the owner
+function chatId(){
+  let id = localStorage.getItem("chat");
+  if(!id){ id = crypto.randomUUID(); localStorage.setItem("chat", id); }
+  return id;
+}
+if(db){
+  checkOwner(); loadLook();
+  $("panel").addEventListener("input", publishLook);
+  ["mode","useOwn","backThemes"].forEach(i=>$(i).addEventListener("click", publishLook));
+  $("gear").addEventListener("click", () => { $("tools").hidden = false; $("pinBox").hidden = true; });
+  $("reset").onclick = () => { Object.assign(look, DEFAULTS); theme = 0; custom = null; paint(); applyTheme(); publishLook(); };
+  $("logout").addEventListener("click", () => { isOwner = false; document.documentElement.removeAttribute("data-owner"); });
+
+  const btn = document.createElement("button");
+  btn.type = "button"; btn.id = "chatBtn"; btn.textContent = "💬 Messages";
+  const box = document.createElement("dialog");
+  box.id = "chat";
+  box.innerHTML = '<button type="button" id="chatClose">‹ Back</button><h2>Chat with the shop</h2><div id="chatLog" aria-live="polite"></div><form id="chatForm"><input id="chatText" required maxlength="500" placeholder="Type a message" aria-label="Message"><button>Send</button></form>';
+  $("site").append(btn); document.body.append(box);
+  let replies = 0;
+  async function refresh(){
+    const id = localStorage.getItem("chat");
+    if(!id){ $("chatLog").textContent = "Book a phone first, then you can chat here."; return; }
+    const {data, error} = await db.rpc("chat_read", {c:id});
+    if(error) return;
+    replies = data.filter(m=>m.from_owner).length;
+    $("chatLog").replaceChildren(...data.map(m=>{
+      const p = document.createElement("p");
+      p.className = m.from_owner ? "them" : "me"; p.textContent = m.body; return p;
+    }));
+    if(!data.length) $("chatLog").textContent = "No messages yet. Say hello.";
+    if(box.open){ localStorage.setItem("seen", replies); $("chatLog").scrollTop = 1e6; }
+    btn.classList.toggle("new", replies > Number(localStorage.getItem("seen")||0));
+  }
+  btn.onclick = () => { box.showModal(); refresh(); };
+  $("chatClose").onclick = () => box.close();
+  box.onclick = e => { if(e.target === box) box.close(); };
+  $("chatForm").onsubmit = async e => {
+    e.preventDefault();
+    const id = localStorage.getItem("chat");
+    if(!id) return;
+    const {error} = await db.rpc("chat_send", {c:id, t:$("chatText").value});
+    if(error) alert("Message not sent. Try again."); else { $("chatText").value = ""; refresh(); }
+  };
+  refresh(); setInterval(refresh, 10000);
+}
