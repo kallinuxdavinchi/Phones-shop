@@ -3,10 +3,10 @@ if(db){
   const clean = t => String(t||"").replace(/[<>"]/g,"");
   db.from("phones").select("*").order("id").then(({data})=>{
     if(!data || !data.length) return;
-    PHONES.splice(0, PHONES.length, ...data.map(r=>[clean(r.name),clean(r.brand),clean(r.storage),clean(r.version),r.price,r.swap_value,r.stock,r.photos.map(clean),clean(r.video),clean(r.description)]));
+    PHONES.splice(0, PHONES.length, ...data.map(r=>[clean(r.name),clean(r.brand),clean(r.storage),clean(r.version),r.price,r.swap_value,r.stock,r.photos.map(clean),clean(r.video),clean(r.description),[r.screen,r.camera,r.battery,r.front_camera,r.ram,r.processor].map(clean)]));
     $("have").length = 1; $("want").length = 0;
     PHONES.forEach((p,i)=>{ $("have").add(new Option(p[0]+" "+p[2],i)); if(p[6]) $("want").add(new Option(full(p),i)); });
-    shop(); showPage();
+    applyShop(); showPage();
   });
   const prepare = $("form").onsubmit;
   $("form").onsubmit = async e => {
@@ -91,18 +91,33 @@ document.addEventListener("click", e => {
 // LOOK: only the owner changes it, and everyone sees the same
 let isOwner = false;
 const DEFAULTS = {...DEFAULT_LOOK};
+let shopCfg = {};
+function applyShop(){
+  const d = Number(shopCfg.discount)||0;
+  PHONES.forEach(p=>{ p[11] = p[11] ?? p[4]; p[4] = Math.round(p[11]*(1-d/100)); });
+  Object.assign(document.documentElement.dataset, {layout:shopCfg.layout||"two", enter:shopCfg.enter||"none"});
+  document.documentElement.style.setProperty("--size", (shopCfg.scale||100)/100);
+  let banner = $("banner");
+  if(!banner){ banner = document.createElement("p"); banner.id = "banner"; $("home").after(banner); }
+  banner.textContent = [shopCfg.note, d ? d+"% off all phones" : "", shopCfg.tax ? shopCfg.tax+"% tax added at purchase"+(shopCfg.code ? " (tax code "+shopCfg.code+")" : "") : ""].filter(Boolean).join(" · ");
+  banner.classList.toggle("empty", !banner.textContent);
+  shop(); calc();
+}
 async function loadLook(){
   const {data} = await db.from("site_settings").select("data").eq("id",1).maybeSingle();
   if(!data) return;
-  Object.assign(look, DEFAULTS, data.data.look); theme = data.data.theme || 0; custom = data.data.custom || null;
+  Object.assign(look, DEFAULTS, data.data.look);
+  // a visitor who picked a colour keeps it
+  if(!localStorage.getItem("mine")){ theme = data.data.theme || 0; custom = data.data.custom || null; }
   paint(); applyTheme();
+  shopCfg = data.data.shop || {}; applyShop();
 }
 let saveTimer;
 function publishLook(){
   if(!isOwner) return;
   clearTimeout(saveTimer);
   saveTimer = setTimeout(async () => {
-    const {error} = await db.from("site_settings").upsert({id:1, data:{look, theme, custom}});
+    const {error} = await db.from("site_settings").upsert({id:1, data:{look, theme, custom, shop:shopCfg}});
     if(error) alert("Could not save the look: "+error.message);
   }, 600);
 }
@@ -149,7 +164,7 @@ if(db){
     if(box.open){ localStorage.setItem("seen", replies); $("chatLog").scrollTop = 1e6; }
     btn.classList.toggle("new", replies > Number(localStorage.getItem("seen")||0));
   }
-  btn.onclick = () => { box.showModal(); refresh(); };
+  btn.onclick = () => { if(isOwner){ location.href = "owner.html#messages"; return; } box.showModal(); refresh(); };
   $("chatClose").onclick = () => box.close();
   box.onclick = e => { if(e.target === box) box.close(); };
   $("chatForm").onsubmit = async e => {
@@ -160,4 +175,31 @@ if(db){
     if(error) alert("Message not sent. Try again."); else { $("chatText").value = ""; refresh(); }
   };
   refresh(); setInterval(refresh, 10000);
+}
+
+["mode","useOwn","backThemes"].forEach(i=>$(i).addEventListener("click", ()=>localStorage.setItem("mine","1")));
+
+// REAL CUSTOMER ACCOUNTS: Supabase saves them and scrambles the passwords
+if(db){
+  const show = authView;
+  authView = () => { show(); $("authMsg").textContent = ""; };
+  authView();
+  submitAccount = async a => {
+    $("authGo").disabled = true; $("authMsg").textContent = "Please wait…";
+    const {data, error} = creating
+      ? await db.auth.signUp({email:a.email, password:a.password, options:{data:{name:a.name, phone:a.phone}}})
+      : await db.auth.signInWithPassword({email:a.email, password:a.password});
+    $("authGo").disabled = false;
+    if(error){ $("authMsg").textContent = error.message; return false; }
+    if(!data.session){ $("authMsg").textContent = "Check your email to confirm your account, then log in."; return false; }
+    await keepChat(data.user);
+    return true;
+  };
+  // the chat follows the account to any phone or browser
+  async function keepChat(user){
+    if(user.user_metadata.chat) localStorage.setItem("chat", user.user_metadata.chat);
+    else await db.auth.updateUser({data:{chat:chatId()}});
+  }
+  db.auth.getSession().then(({data}) => { if(data.session) keepChat(data.session.user); });
+  $("logout").addEventListener("click", () => { localStorage.removeItem("chat"); localStorage.removeItem("seen"); });
 }

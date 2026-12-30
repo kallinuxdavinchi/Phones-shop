@@ -145,13 +145,13 @@ const SPECS = {
 "Pixel 8 Pro":["6.7 inch","50MP","5050mAh"]
 };
 function details(i){
-  const p = PHONES[i], s = SPECS[p[0]] || [];
+  const p = PHONES[i], s = SPECS[p[0]] || [], own = p[10] || [];
   const slug = p[0].toLowerCase().replace(/[^a-z0-9]+/g,"-");
   const rows = [["Brand",p[1]],["Storage",p[2]],["Version",p[3]],["Quantity",p[6] ? p[6]+" available" : "Sold out"],
-    ["Screen",s[0]],["Main camera",s[1]],["Battery",s[2]],["Swap value we pay",money(p[5])+" in very good condition"]];
+    ["Screen",own[0]||s[0]],["Main camera",own[1]||s[1]],["Front camera",own[3]],["RAM",own[4]],["Battery",own[2]||s[2]],["Processor",own[5]],["Swap value we pay",money(p[5])+" in very good condition"]];
   $("detail").innerHTML = '<h2>'+p[0]+'</h2><div class="gallery" tabindex="0">'+clip(slug,p[0],p[8])
     +[1,2,3,4].map(n=>'<div class="shot"><span>Photo '+n+' of 4</span><img src="'+((p[7]||[])[n-1]||slug+'-'+n+'.jpg')+'" alt="'+p[0]+', photo '+n+'" onload="this.previousSibling.remove()" onerror="this.remove()"></div>').join("")
-    +'</div><p class="result">'+money(p[4])+'</p>'+(p[9]?'<p>'+p[9]+'</p>':'')+'<dl>'+rows.map(r=>'<dt>'+r[0]+'</dt><dd>'+(r[1]||"Ask the shop")+'</dd>').join("")+'</dl>'
+    +'</div><p class="result">'+money(p[4])+'</p>'+(p[9]?'<p>'+p[9]+'</p>':'')+'<dl>'+rows.filter(r=>r[1]).map(r=>'<dt>'+r[0]+'</dt><dd>'+(r[1]||"Ask the shop")+'</dd>').join("")+'</dl>'
     +(p[6] ? '<a class="next" href="#buy" data-i="'+i+'">Buy this phone</a><a class="next" href="#swap" data-i="'+i+'">Swap for this phone</a>' : '');
   $("detail").querySelectorAll && $("detail").querySelectorAll("a[data-i]").forEach(a=>a.onclick=()=>{$("want").value=i;});
 }
@@ -324,7 +324,12 @@ document.body.append(picker);
 $("mode").onclick = () => {
   if(!custom && theme === THEMES.length-1) return picker.showModal();
   if(custom){ custom = null; theme = 0; } else theme++;
-  applyTheme(); saveTheme();
+  const flip = () => { applyTheme(); saveTheme(); };
+  if(!document.startViewTransition) return flip();
+  const r = $("mode").getBoundingClientRect(), at = (r.x+r.width/2)+"px "+(r.y+r.height/2)+"px";
+  document.startViewTransition(flip).ready.then(() => document.documentElement.animate(
+    {clipPath:["circle(0 at "+at+")","circle(150% at "+at+")"]},
+    {duration:700, easing:"ease-in-out", pseudoElement:"::view-transition-new(root)"}));
 };
 $("useOwn").onclick = () => { custom = $("own").value; applyTheme(); saveTheme(); picker.close(); };
 $("backThemes").onclick = () => { custom = null; theme = 0; applyTheme(); saveTheme(); picker.close(); };
