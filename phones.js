@@ -40,6 +40,12 @@ const $ = id => document.getElementById(id);
 const money = n => "GH₵ " + Math.round(n).toLocaleString("en-GH");
 // VIDEOS OF PHONES: upload galaxy-a07.mp4 and so on, one per phone
 const clip = (slug,name,url) => '<div class="shot"><span>Video coming soon</span><video controls playsinline preload="metadata" aria-label="'+name+' video" src="'+(url||slug+'.mp4')+'" onloadedmetadata="this.previousSibling.remove()" onerror="this.remove()"></video></div>';
+// Only the photos and video the owner really uploaded, each shown in full
+function media(p){
+  const shots = (p[7]||[]).map((url,n,all)=>'<div class="shot"><img src="'+url+'" alt="'+p[0]+' photo '+(n+1)+'">'+(all.length>1 ? '<i>'+(n+1)+' / '+all.length+'</i>' : '')+'</div>');
+  if(p[8]) shots.push('<div class="shot"><video controls playsinline preload="metadata" src="'+p[8]+'"></video></div>');
+  return '<div class="gallery" tabindex="0">'+(shots.join("") || '<div class="shot"><span>No photo yet</span></div>')+'</div>';
+}
 const full = p => p[0]+" "+p[2]+" ("+p[3]+")";
 let deal = "swap", brand = "All", range = 0;
 $("have").add(new Option("Choose your phone", ""));
@@ -71,10 +77,8 @@ function shop(){
   const cards = PHONES.map((p,i)=>{
     if(!(p[1]+" "+p[0]).toLowerCase().includes($("search").value.trim().toLowerCase()) || (brand!=="All" && p[1]!==brand) || p[4]<lo || p[4]>hi) return null;
     const c = document.createElement("article");
-    const slug = p[0].toLowerCase().replace(/[^a-z0-9]+/g,"-");
-    const slides = [1,2,3,4].map(n=>'<div class="shot"><span>Photo '+n+' of 4</span><img src="'+((p[7]||[])[n-1]||slug+'-'+n+'.jpg')+'" alt="'+p[0]+', photo '+n+'" loading="lazy" onload="this.previousSibling.remove()" onerror="this.remove()"></div>').join("");
     c.onclick = e => { if(!e.target.closest("button,a,video")) location.hash = "phone-"+i; };
-    c.innerHTML = '<div class="gallery" tabindex="0">'+clip(slug,p[0],p[8])+slides+'</div>'
+    c.innerHTML = media(p)
       +'<b>'+money(p[4])+'</b><h3>'+p[0]+'</h3><span>'+p[2]+', '+p[3]+'</span><span class="'+(p[6]?"in":"out")+'">'+(p[6]?p[6]+" available":"Sold out")+'</span>';
     ["buy","swap"].forEach(kind=>{
       const b = document.createElement("button");
@@ -149,9 +153,8 @@ function details(i){
   const slug = p[0].toLowerCase().replace(/[^a-z0-9]+/g,"-");
   const rows = [["Brand",p[1]],["Storage",p[2]],["Version",p[3]],["Quantity",p[6] ? p[6]+" available" : "Sold out"],
     ["Screen",own[0]||s[0]],["Main camera",own[1]||s[1]],["Front camera",own[3]],["RAM",own[4]],["Battery",own[2]||s[2]],["Processor",own[5]],["Swap value we pay",money(p[5])+" in very good condition"]];
-  $("detail").innerHTML = '<h2>'+p[0]+'</h2><div class="gallery" tabindex="0">'+clip(slug,p[0],p[8])
-    +[1,2,3,4].map(n=>'<div class="shot"><span>Photo '+n+' of 4</span><img src="'+((p[7]||[])[n-1]||slug+'-'+n+'.jpg')+'" alt="'+p[0]+', photo '+n+'" onload="this.previousSibling.remove()" onerror="this.remove()"></div>').join("")
-    +'</div><p class="result">'+money(p[4])+'</p>'+(p[9]?'<p>'+p[9]+'</p>':'')+'<dl>'+rows.filter(r=>r[1]).map(r=>'<dt>'+r[0]+'</dt><dd>'+(r[1]||"Ask the shop")+'</dd>').join("")+'</dl>'
+  $("detail").innerHTML = '<h2>'+p[0]+'</h2>'+media(p)
+    +'<p class="result">'+money(p[4])+'</p>'+(p[9]?'<p>'+p[9]+'</p>':'')+'<dl>'+rows.filter(r=>r[1]).map(r=>'<dt>'+r[0]+'</dt><dd>'+(r[1]||"Ask the shop")+'</dd>').join("")+'</dl>'
     +(p[6] ? '<a class="next" href="#buy" data-i="'+i+'">Buy this phone</a><a class="next" href="#swap" data-i="'+i+'">Swap for this phone</a>' : '');
   $("detail").querySelectorAll && $("detail").querySelectorAll("a[data-i]").forEach(a=>a.onclick=()=>{$("want").value=i;});
 }

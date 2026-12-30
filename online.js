@@ -3,7 +3,7 @@ if(db){
   const clean = t => String(t||"").replace(/[<>"]/g,"");
   db.from("phones").select("*").order("id").then(({data})=>{
     if(!data || !data.length) return;
-    PHONES.splice(0, PHONES.length, ...data.map(r=>[clean(r.name),clean(r.brand),clean(r.storage),clean(r.version),r.price,r.swap_value,r.stock,r.photos.map(clean),clean(r.video),clean(r.description),[r.screen,r.camera,r.battery,r.front_camera,r.ram,r.processor].map(clean)]));
+    PHONES.splice(0, PHONES.length, ...data.map(r=>[clean(r.name),clean(r.brand),clean(tidy("storage",r.storage)),clean(r.version),r.price,r.swap_value,r.stock,r.photos.map(clean),clean(r.video),clean(r.description),["screen","camera","battery","front_camera","ram","processor"].map(k=>clean(tidy(k,r[k])))]));
     $("have").length = 1; $("want").length = 0;
     PHONES.forEach((p,i)=>{ $("have").add(new Option(p[0]+" "+p[2],i)); if(p[6]) $("want").add(new Option(full(p),i)); });
     applyShop(); showPage();
@@ -80,7 +80,7 @@ if(db && ownerLink){
 document.addEventListener("click", e => {
   const inside = sel => e.target.closest(sel);
   if(!$("panel").hidden){
-    if(inside("#panel,#gear")) return;
+    if(inside("#panel,#gear,dialog")) return;
     $("closePanel").click();
   } else if(current === "detail" && !inside("#detail,#back,#gear,nav,#logout,#chatBtn,dialog")){
     location.hash = "home";

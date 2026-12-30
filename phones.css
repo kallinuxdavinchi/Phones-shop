@@ -214,3 +214,8 @@ article{zoom:var(--size,1)}
 #chatBtn{display:grid;place-items:center;width:64px;height:64px;padding:0;border:0;border-radius:50%}
 #chatBtn.new::after{content:"";position:absolute;top:2px;right:2px;width:14px;height:14px;border-radius:50%;background:#e11}
 header #logout{display:block;margin:0 0 14px;padding:8px 16px;border:1px solid #fff6;border-radius:99px;background:#ffffff26;color:#fff;font:500 .9rem Outfit,sans-serif}
+/* Whole photos, one at a time */
+.gallery .shot{flex:0 0 100%;position:relative}
+.shot img{object-fit:contain}
+#detail .shot{height:340px}
+.shot i{position:absolute;right:8px;bottom:8px;padding:2px 8px;border-radius:99px;background:#000b;color:#fff;font:600 .75rem Outfit,sans-serif;font-style:normal}

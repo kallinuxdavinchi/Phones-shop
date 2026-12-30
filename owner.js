@@ -70,6 +70,7 @@ $("phone").onsubmit = async e => {
   $("save").disabled = true; say("Saving…");
   try{
     const row = Object.fromEntries(FIELDS.map(f=>[f,$(f).value]));
+    ["storage","ram","battery","camera","front_camera","screen"].forEach(f=>row[f] = tidy(f,row[f]));
     const pics = [...$("photos").files].slice(0,4), clip = $("video").files[0];
     if(pics.length) row.photos = await Promise.all(pics.map(upload));
     if(clip) row.video = await upload(clip);
