@@ -208,8 +208,8 @@ saleBox.querySelector("form").onsubmit = async e => {
   const u = await db.from("phones").update({stock:item.stock-qty}).eq("id",item.id);
   say(u.error ? u.error.message : "Sale recorded."); load();
 };
-const KEYS = {note:"shop", discount:"shop", tax:"shop", code:"shop", layout:"shop", enter:"shop", scale:"shop", dash:"look", speed:"look", aurora:"look"};
-const START = {layout:"two", enter:"none", scale:100, dash:"float", speed:6, discount:0, tax:0};
+const KEYS = {note:"shop", discount:"shop", tax:"shop", code:"shop", layout:"shop", enter:"shop", scale:"shop", dash:"look", speed:"look", aurora:"look", timeout:"shop"};
+const START = {timeout:10, layout:"two", enter:"none", scale:100, dash:"float", speed:6, discount:0, tax:0};
 const ownAnim = () => { const a = settings.look.dash||"float"; document.body.style.setProperty("--own", a); document.body.style.setProperty("--speed", (settings.look.speed||6)+"s"); };
 async function readSettings(){
   const {data} = await db.from("site_settings").select("data").eq("id",1).maybeSingle();
@@ -221,12 +221,14 @@ $("shop").onsubmit = async e => {
   e.preventDefault();
   await readFresh();
   const {error} = await db.from("site_settings").upsert({id:1, data:settings});
-  say(error ? error.message : "Saved. Visitors see it when they open or reload the shop."); ownAnim();
+  say(error ? error.message : (localStorage.setItem("timeout", settings.shop.timeout), "Saved. Visitors see it when they open or reload the shop.")); ownAnim();
 };
 // keep colours chosen on the shop page, then add this form's values
 async function readFresh(){
   const {data} = await db.from("site_settings").select("data").eq("id",1).maybeSingle();
   settings = {look:{}, shop:{}, ...(data ? data.data : {})};
-  Object.entries(KEYS).forEach(([k,g])=>{ const v = $("s-"+k).value; settings[g][k] = k==="aurora" ? !!v : ["discount","tax","scale","speed"].includes(k) ? Number(v) : v; });
+  Object.entries(KEYS).forEach(([k,g])=>{ const v = $("s-"+k).value; settings[g][k] = k==="aurora" ? !!v : ["discount","tax","scale","speed","timeout"].includes(k) ? Number(v) : v; });
 }
 if(db) readSettings();
+
+if(localStorage.getItem("expired")){ localStorage.removeItem("expired"); say("You were away for a while. Please log in again."); }

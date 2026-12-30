@@ -207,3 +207,10 @@ if(db){
 
 // Log out sits at the top of the home screen
 $("home").prepend($("logout"));
+
+// After an automatic log-out, show the log-in form
+if(localStorage.getItem("expired")){
+  localStorage.removeItem("expired");
+  creating = false; authView();
+  $("authMsg").textContent = "You were away for a while. Please log in again.";
+}
