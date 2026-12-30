@@ -74,7 +74,10 @@ $("phone").onsubmit = async e => {
     const pics = [...$("photos").files].slice(0,4), clip = $("video").files[0];
     if(pics.length) row.photos = await Promise.all(pics.map(upload));
     if(clip) row.video = await upload(clip);
-    const {error} = editing ? await db.from("phones").update(row).eq("id",editing) : await db.from("phones").insert(row);
+    if(pending) row.codes = [pending.key];
+    const {data:saved, error} = await (editing ? db.from("phones").update(row).eq("id",editing) : db.from("phones").insert(row)).select("id").single();
+    if(!error && pending?.imei) await db.from("units").insert({imei:pending.imei, phone_id:saved.id});
+    if(!error) pending = null;
     if(error) throw error;
     editing = null; $("phone").reset(); $("formTitle").textContent = "Add a phone"; say("Saved."); load();
   }catch(err){ say(err.message); }
@@ -233,3 +236,57 @@ async function readFresh(){
 if(db) readSettings();
 
 if(localStorage.getItem("expired")){ localStorage.removeItem("expired"); say("You were away for a while. Please log in again."); }
+
+// SCANNER: box barcode, QR code or IMEI
+let pending = null, stream = null;
+const note = t => $("scanNote").textContent = t;
+function isImei(n){
+  if(!/^\d{15}$/.test(n)) return false;
+  return [...n].reduce((sum,d,i)=>{ const x = d*(i%2 ? 2 : 1); return sum + (x>9 ? x-9 : x); },0) % 10 === 0;
+}
+async function found(raw){
+  const code = raw.replace(/\s/g,"");
+  if(!code) return;
+  const imei = isImei(code) ? code : null;
+  // the first 8 digits of an IMEI stand for the model
+  const key = imei ? code.slice(0,8) : code;
+  if(imei){
+    const old = await db.from("units").select("imei").eq("imei",imei);
+    if(old.error) return note("Run the scanner database code first.");
+    if(old.data.length) return note("This phone was already added: "+imei);
+  }
+  const {data, error} = await db.from("phones").select("*").contains("codes",[key]);
+  if(error) return note("Run the scanner database code first.");
+  editing = null; $("phone").reset(); pending = {key, imei};
+  const match = data[0];
+  if(!match) return note("New model. Fill in the form below once, then Save.");
+  if(confirm("Found "+match.name+" "+(match.storage||"")+". Add 1 to its stock?")){
+    const now = await db.from("phones").update({stock:match.stock+1}).eq("id",match.id);
+    if(now.error) return note(now.error.message);
+    if(imei) await db.from("units").insert({imei, phone_id:match.id});
+    pending = null; note("Added 1 "+match.name+". Stock is now "+(match.stock+1)+"."); load();
+  } else {
+    FIELDS.forEach(f=>$(f).value = match[f] ?? ""); $("stock").value = 1; show("add");
+    note("Details copied. Change what is different, such as storage, then Save.");
+  }
+}
+function stopCam(){ stream?.getTracks().forEach(t=>t.stop()); stream = null; $("cam").hidden = true; $("camBtn").textContent = "Scan with camera"; }
+$("camBtn").onclick = async () => {
+  if(stream) return stopCam();
+  if(!("BarcodeDetector" in window)) return note("This browser can't scan. Use Chrome on Android, or type the number.");
+  try{ stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"}}); }
+  catch(e){ return note("Allow camera access, then try again."); }
+  $("cam").srcObject = stream; $("cam").hidden = false; await $("cam").play();
+  $("camBtn").textContent = "Stop camera"; note("Hold one barcode inside the picture.");
+  const detector = new BarcodeDetector();
+  (async function look(){
+    if(!stream) return;
+    const hits = await detector.detect($("cam")).catch(()=>[]);
+    // a box has several barcodes: an IMEI is the most useful
+    const hit = hits.find(h=>isImei(h.rawValue)) || hits[0];
+    if(hit){ stopCam(); $("codeIn").value = hit.rawValue; return found(hit.rawValue); }
+    setTimeout(look, 250);
+  })();
+};
+$("scanForm").onsubmit = e => { e.preventDefault(); found($("codeIn").value); };
+document.querySelectorAll("nav button").forEach(b=>b.addEventListener("click", stopCam));
